@@ -2103,7 +2103,7 @@ const $=s=>document.querySelector(s);
 const cv=$('#cv'),g=cv.getContext('2d'),tl=$('#tl'),inner=$('#inner'),stage=$('#stage');
 const mkC=()=>{const c=document.createElement('canvas');return[c,c.getContext('2d')]};
 const [bA,cA]=mkC(),[bB,cB]=mkC(),[bT,cT]=mkC(),[bU,cU]=mkC(),[maskCv]=mkC();
-const S={clips:[],texts:[],auds:[],ovs:[],beats:[],ratio:'9:16',bg:{mode:'blur',color:'#000000',lvl:2,src:null},time:0,playing:false,sel:null,pps:50,exporting:false,stopAt:null,muteAll:false,dirty:false,pid:null,pname:''};
+const S={rate:1,clips:[],texts:[],auds:[],ovs:[],beats:[],ratio:'9:16',bg:{mode:'blur',color:'#000000',lvl:2,src:null},time:0,playing:false,sel:null,pps:50,exporting:false,stopAt:null,muteAll:false,dirty:false,pid:null,pname:''};
 let trk=null,tracking=false,uid=1,ac=null,master=null,recDest=null,seg=null,raf=0,expect=-1,rec=null,dl=null,styleClip=null,vrec=null,pickFor=null,repFor=null;
 const cache=new Map(),undoS=[],redoS=[];
 const RAT={'9:16':[9,16],'16:9':[16,9],'1:1':[1,1],'4:5':[4,5],'3:4':[3,4],'4:3':[4,3],'2.35:1':[2.35,1],'21:9':[21,9],'Original':null};
@@ -2512,15 +2512,15 @@ function pause(){S.playing=false;S.stopAt=null;setPlayIcon();cancelAnimationFram
 function startSeg(){
   const L=locate(S.time);seg={...L,wall:performance.now(),t0:S.time};const c=L.c;
   S.clips.forEach(x=>{if(x.src.kind==='video'&&x.src.el!==c.src.el)x.src.el.pause()});
-  if(c.src.kind==='video'){const el=c.src.el;setVol(c.src,S.muteAll||c.mute?0:c.vol);el.playbackRate=Math.min(16,c.speed);try{el.preservesPitch=c.pitch}catch(e){}if(Math.abs(el.currentTime-L.local)>.05)el.currentTime=L.local;const p=el.play();if(p&&p.catch)p.catch(()=>{})}
+  if(c.src.kind==='video'){const el=c.src.el;setVol(c.src,S.muteAll||c.mute?0:c.vol);el.playbackRate=clamp(c.speed*S.rate,.0625,16);try{el.preservesPitch=c.pitch}catch(e){}if(Math.abs(el.currentTime-L.local)>.05)el.currentTime=L.local;const p=el.play();if(p&&p.catch)p.catch(()=>{})}
 }
 function tick(){
   if(!S.playing)return;const c=seg.c,l=len(c);let end=false;
   if(c.src.kind==='video'){const el=c.src.el,ct=el.currentTime;S.time=Math.max(seg.t0,seg.s+(ct-c.inP)/c.speed);if(ct>=c.outP-.04||el.ended)end=true}
-  else{S.time=seg.t0+(performance.now()-seg.wall)/1000;if(S.time>=seg.s+l)end=true}
+  else{S.time=seg.t0+(performance.now()-seg.wall)/1000*S.rate;if(S.time>=seg.s+l)end=true}
   if(S.stopAt!==null&&S.time>=S.stopAt){S.time=Math.min(S.stopAt,total());pause();seek(S.time);scrollToTime();return}
   if(end){S.time=seg.s+l;if(seg.i>=S.clips.length-1){draw();updTime();scrollToTime();finish();return}startSeg()}
-  draw();updTime();scrollToTime();syncAud(false);if(expHook)expHook.frame();
+  draw();updTime();scrollToTime();syncAud(false);if(expHook)expHook.frame();if(!S.playing)return;
   if(S.exporting){const p=Math.min(100,Math.round(S.time/total()*100));$('#expPct').textContent=p+'%';$('#expBar').style.width=p+'%'}
   raf=requestAnimationFrame(tick);
 }
@@ -2531,11 +2531,11 @@ function syncAud(force){
   for(const a of S.auds){const src=a.src;if(seen.has(src))continue;seen.add(src);const el=src.el,cur=act.get(src);
     if(cur){const lt=S.time-cur.start,L=alen(cur);let f=1;if(cur.fin>0)f=Math.min(f,lt/cur.fin);if(cur.fout>0)f=Math.min(f,(L-lt)/cur.fout);
       applyVfx(src,cur.vfx||'none');
-      const pos=cur.inP+lt*cur.rate;if(force||Math.abs(el.currentTime-pos)>.3)el.currentTime=pos;el.playbackRate=cur.rate;try{el.preservesPitch=cur.pitch!==false}catch(e){}setVol(src,cur.vol*clamp(f));
+      const pos=cur.inP+lt*cur.rate;if(force||Math.abs(el.currentTime-pos)>.3)el.currentTime=pos;el.playbackRate=clamp(cur.rate*S.rate,.0625,16);try{el.preservesPitch=cur.pitch!==false}catch(e){}setVol(src,cur.vol*clamp(f));
       if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{})}}
     else if(!el.paused)el.pause()}
   for(const o of S.ovs){if(o.src.kind!=='video')continue;const el=o.src.el,inR=S.playing&&S.time>=o.start&&S.time<o.start+len(o);
-    if(inR){const pos=o.inP+(S.time-o.start)*o.speed;if(force||Math.abs(el.currentTime-pos)>.25)el.currentTime=pos;el.playbackRate=Math.min(16,o.speed);setVol(o.src,S.muteAll||o.mute?0:o.vol);if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{})}}
+    if(inR){const pos=o.inP+(S.time-o.start)*o.speed;if(force||Math.abs(el.currentTime-pos)>.25)el.currentTime=pos;el.playbackRate=clamp(o.speed*S.rate,.0625,16);setVol(o.src,S.muteAll||o.mute?0:o.vol);if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{})}}
     else if(!el.paused)el.pause()}
 }
 
@@ -2873,13 +2873,23 @@ cv.addEventListener('pointerup',()=>{if(drag&&drag.tap){S.playing?pause():play()
 /* ---------- export ---------- */
 const EXP={res:1080,fps:30,q:'rec'};
 const bitrate=(w,h)=>Math.min(80e6,Math.round(w*h*EXP.fps*({low:.05,rec:.1,high:.18}[EXP.q])));
+const RES=[[480,'480p'],[720,'720p'],[1080,'1080p'],[1440,'2K'],[2160,'4K']],resLbl=r=>(RES.find(x=>x[0]===r)||[0,r+'p'])[1];
 function exportSheet(){
   if(!S.clips.length)return toast('Add a clip first');
-  const upd=()=>{const e=$('#estN');if(!e)return;const[w,h]=ratioDims(S.ratio,EXP.res);e.textContent=`${w}×${h} · ${EXP.fps} fps · about ${(bitrate(w,h)*total()/8/1048576).toFixed(1)} MB${EXP.res>=1440?' · large sizes can be slow on phones':''}${EXP.fps>=120?' · 120 fps needs a phone with a 120 Hz screen; others export at their screen rate':''}`};
-  openSheet('Export',[chips('Resolution',[[480,'480p'],[720,'720p'],[1080,'1080p'],[1440,'2K'],[2160,'4K']],EXP.res,v=>{EXP.res=+v;upd()}),
+  let chk=0;
+  const upd=async()=>{const e=$('#estN'),st=$('#supN');if(!e)return;const[w,h]=ratioDims(S.ratio,EXP.res),k=slowK(w,h,EXP.fps),T=total();
+    e.textContent=`${w}×${h} · ${EXP.fps} fps · about ${(bitrate(w,h)*T/8/1048576).toFixed(1)} MB · takes about ${fmtDur(T/k)}`;
+    if(!window.VideoEncoder){st.textContent='';return}const my=++chk;st.textContent='Checking what this phone can export…';
+    const ok=await pickVideoCodec(w,h,EXP.fps);if(my!==chk)return;
+    if(ok){st.textContent=`Supported on this phone (${ok.mux==='avc'?'H.264':ok.mux==='hevc'?'H.265':'VP9'}).${k<1?' Big sizes render slower than real time so no frame is skipped.':''}`;return}
+    const b=await bestCombo(EXP.res,EXP.fps);if(my!==chk)return;
+    st.textContent=b?`This phone’s video encoder can’t do ${resLbl(EXP.res)} at ${EXP.fps} fps. Export will use ${resLbl(b.res)} at ${b.fps} fps, the best it supports.`:'This phone has no video encoder that works here.'};
+  openSheet('Export',[chips('Resolution',RES,EXP.res,v=>{EXP.res=+v;upd()}),
     chips('Frame rate',[[24,'24'],[25,'25'],[30,'30'],[50,'50'],[60,'60'],[120,'120']],EXP.fps,v=>{EXP.fps=+v;upd()}),
     chips('Quality',[['low','Smaller file'],['rec','Recommended'],['high','Higher']],EXP.q,v=>{EXP.q=v;upd()}),
-    {html:`<p class="note" id="estN"></p><div class="acts"><button class="btn acc" id="exV" style="flex:1;height:50px">Export video</button></div><div class="acts"><button class="btn" id="exA">Audio only</button><button class="btn" id="exF">Save this frame</button></div>`,bind:()=>{upd();$('#exV').onclick=()=>doExport(false);$('#exA').onclick=()=>doExport(true);$('#exF').onclick=snapFrame}}])}
+    {html:`<p class="note" id="estN"></p><p class="note" id="supN" style="color:var(--ink)"></p><div class="acts"><button class="btn acc" id="exV" style="flex:1;height:50px">Export video</button></div><div class="acts"><button class="btn" id="exA">Audio only</button><button class="btn" id="exF">Save this frame</button></div><p class="note">For Facebook, 1080p at 30 or 60 fps uploads fastest.</p>`,bind:()=>{upd();$('#exV').onclick=()=>doExport(false);$('#exA').onclick=()=>doExport(true);$('#exF').onclick=snapFrame}}])}
+const fmtDur=s=>s<60?Math.max(1,Math.round(s))+' s':Math.round(s/60)+' min';
+function slowK(w,h,fps){const load=w*h*fps,budget=1920*1080*60;let k=1;while(load*k>budget*1.05&&k>.125)k/=2;return k}
 let expSized=false,fastExp=false,expCancelled=false,expHook=null;
 async function seekEl(el,pos){if(Math.abs(el.currentTime-pos)<.002&&el.readyState>=2)return;el.currentTime=pos;await waitEv(el,'seeked',2500)}
 async function prepFrame(t){S.time=t;const L=locate(t);if(L&&L.c.src.kind==='video')await seekEl(L.c.src.el,L.local);
@@ -2895,11 +2905,13 @@ async function mixAudio(dur){
   for(const o of S.ovs)if(o.src.kind==='video'&&!S.muteAll&&!o.mute&&o.vol>0&&o.start<dur)place(await decodeSrc(o.src),o.start,o.inP,Math.min(o.outP-o.inP,(dur-o.start)*o.speed),o.speed,o.vol,0,0);
   for(const a of S.auds)if(a.start<dur)place(await decodeSrc(a.src),a.start,a.inP,Math.min(a.outP-a.inP,(dur-a.start)*a.rate),a.rate,a.vol,a.fin,a.fout,a.vfx);
   return any?await off.startRendering():null}
-async function pickVideoCodec(w,h,fps,br){
-  const base={width:w,height:h,bitrate:br,framerate:fps};
-  for(const c of ['avc1.640034','avc1.640033','avc1.64002a','avc1.640028','avc1.4d0034','avc1.4d0028','avc1.42e034','avc1.42e01f']){try{const cfg={...base,codec:c,avc:{format:'avc'}};if((await VideoEncoder.isConfigSupported(cfg)).supported)return{cfg,mux:'avc'}}catch(e){}}
-  for(const c of ['vp09.00.40.08','vp09.00.10.08']){try{const cfg={...base,codec:c};if((await VideoEncoder.isConfigSupported(cfg)).supported)return{cfg,mux:'vp9'}}catch(e){}}
-  return null}
+const VCODECS={avc:['avc1.64003e','avc1.64003d','avc1.64003c','avc1.640034','avc1.640033','avc1.640032','avc1.64002a','avc1.640028','avc1.4d0034','avc1.4d0028','avc1.42e034','avc1.42e01f'],hevc:['hvc1.1.6.L186.B0','hvc1.1.6.L183.B0','hvc1.1.6.L153.B0','hvc1.1.6.L123.B0'],vp9:['vp09.00.51.08','vp09.00.50.08','vp09.00.40.08','vp09.00.10.08']};
+const supCache=new Map();
+async function pickVideoCodec(w,h,fps){const key=w+'x'+h+'@'+fps;if(supCache.has(key))return supCache.get(key);let out=null;const b0=bitrate(w,h),brs=[...new Set([b0,Math.min(b0,50e6),Math.min(b0,30e6),Math.min(b0,16e6)])];
+  search:for(const mux of ['avc','hevc','vp9'])for(const b of brs)for(const c of VCODECS[mux]){const cfg={codec:c,width:w,height:h,bitrate:b,framerate:fps};if(mux==='avc')cfg.avc={format:'avc'};
+    try{if((await VideoEncoder.isConfigSupported(cfg)).supported){out={cfg,mux};break search}}catch(e){}}
+  supCache.set(key,out);return out}
+async function bestCombo(res,fps){for(const r of RES.map(x=>x[0]).filter(r=>r<=res).reverse())for(const f of [120,60,50,30,25,24].filter(f=>f<=fps)){const[w,h]=ratioDims(S.ratio,r);if(await pickVideoCodec(w,h,f))return{res:r,fps:f}}return null}
 async function pickAudioCodec(){if(!window.AudioEncoder)return null;
   for(const [c,k] of [['mp4a.40.2','aac'],['opus','opus']]){try{if((await AudioEncoder.isConfigSupported({codec:c,sampleRate:48000,numberOfChannels:2,bitrate:192000})).supported)return{codec:c,mux:k}}catch(e){}}return null}
 async function encodeAudio(buf,muxer,ak){let err=null;const enc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});
@@ -2910,30 +2922,38 @@ async function encodeAudio(buf,muxer,ak){let err=null;const enc=new AudioEncoder
   if(!err&&!expCancelled)await enc.flush();try{enc.close()}catch(e){}if(err)throw err}
 const expProg=(p,msg)=>{const v=Math.min(100,Math.round(p*100));$('#expPct').textContent=v+'%';$('#expBar').style.width=v+'%';if(msg)$('#expMsg').textContent=msg};
 async function exportMP4(audioOnly){
-  const T=total(),fps=EXP.fps,[w,h]=ratioDims(S.ratio,EXP.res),br=bitrate(w,h);
-  const vc=audioOnly?null:await pickVideoCodec(w,h,fps,br);if(!audioOnly&&!vc)return false;
+  const T=total();let fps=EXP.fps,res=EXP.res,[w,h]=ratioDims(S.ratio,res),vc=null;
+  if(!audioOnly){vc=await pickVideoCodec(w,h,fps);
+    if(!vc){const b=await bestCombo(res,fps);if(!b)return false;res=b.res;fps=b.fps;[w,h]=ratioDims(S.ratio,res);vc=await pickVideoCodec(w,h,fps);toast(`This phone can’t encode that size, exporting ${resLbl(res)} ${fps} fps`)}}
+  const k=audioOnly?1:slowK(w,h,fps),bigFile=bitrate(w,h)*T/8>250*1048576;
   const ak=await pickAudioCodec();
   pause();closeSheet();S.sel=null;renderAll();
   if(document.fonts)await Promise.all(Object.keys(FONTS).map(f=>document.fonts.load(`${FONTS[f]} 40px "${f}"`).catch(()=>{})));
   fastExp=true;expCancelled=false;S.exporting=true;expProg(0,'Preparing audio…');$('#exp').classList.add('on');
   let abuf=null;try{abuf=ak?await mixAudio(T):null}catch(e){abuf=null}
   const hasA=!!(abuf&&ak);if(audioOnly&&!hasA){fastExp=false;S.exporting=false;$('#exp').classList.remove('on');toast('There is no audio to export');return true}
-  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),...(audioOnly?{}:{video:{codec:vc.mux,width:w,height:h,frameRate:fps}}),...(hasA?{audio:{codec:ak.mux,sampleRate:abuf.sampleRate,numberOfChannels:2}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
-  let err=null;
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),...(audioOnly?{}:{video:{codec:vc.mux,width:w,height:h,frameRate:fps}}),...(hasA?{audio:{codec:ak.mux,sampleRate:abuf.sampleRate,numberOfChannels:2}}:{}),fastStart:bigFile?false:'in-memory',firstTimestampBehavior:'offset'});
+  let err=null,nextI=0;
   try{
     if(!audioOnly){applySize(w,h);expSized=true;
       const enc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});enc.configure(vc.cfg);
-      const N=Math.max(1,Math.round(T*fps)),gop=Math.max(1,Math.round(fps*2));let nextI=0;
+      const N=Math.max(1,Math.round(T*fps)),gop=Math.max(1,Math.round(fps*2));let waiting=false;
       const emit=upto=>{while(nextI<N&&nextI<=upto&&!err){const vf=new VideoFrame(cv,{timestamp:Math.round(nextI*1e6/fps),duration:Math.round(1e6/fps)});enc.encode(vf,{keyFrame:nextI%gop===0});vf.close();nextI++}};
       ensureAudio();if(master)master.gain.value=0;
-      expProg(0,'Exporting video… keep this screen open');S.time=0;seek(0);await new Promise(r=>setTimeout(r,600));
-      await new Promise(res=>{expHook={frame:()=>{emit(Math.floor(S.time*fps+1e-6));if(expCancelled||err){expHook=null;pause();res()}},done:res};if(!expCancelled)play();else res()});
-      expHook=null;if(master)master.gain.value=1;
+      expProg(0,`Exporting ${resLbl(res)} ${fps} fps… keep this screen open`+(k<1?` (about ${fmtDur(T/k)})`:''));S.time=0;seek(0);await new Promise(r=>setTimeout(r,600));
+      S.rate=k;
+      await new Promise(done=>{expHook={frame:()=>{emit(Math.floor(S.time*fps+1e-6));
+          if(expCancelled||err){expHook=null;pause();done();return}
+          if(enc.encodeQueueSize>6&&!waiting){waiting=true;pause();(async()=>{while(enc.encodeQueueSize>1&&!err&&!expCancelled)await new Promise(r=>setTimeout(r,10));waiting=false;
+            if(expCancelled||err||S.time>=total()-.05){expHook=null;done();return}play()})()}},done};
+        if(!expCancelled)play();else done()});
+      expHook=null;S.rate=1;if(master)master.gain.value=1;
       if(!expCancelled&&!err){draw();emit(N-1);await enc.flush()}try{enc.close()}catch(e){}}
     if(hasA&&!expCancelled&&!err){expProg(audioOnly?.2:.92,'Encoding audio…');await encodeAudio(abuf,muxer,ak)}
   }catch(e){err=e}
-  restoreSize();fastExp=false;S.exporting=false;$('#exp').classList.remove('on');S.time=0;seek(0);
+  S.rate=1;if(master)master.gain.value=1;restoreSize();fastExp=false;S.exporting=false;$('#exp').classList.remove('on');S.time=0;seek(0);
   if(expCancelled){toast('Export cancelled');return true}
+  if(err&&!audioOnly&&nextI<fps*3){supCache.set(w+'x'+h+'@'+fps,null);return 'retry'}
   if(err){toast('Export failed: '+(err.message||err));return true}
   muxer.finalize();const type=audioOnly?'audio/mp4':'video/mp4';
   showResult(new Blob([muxer.target.buffer],{type}),type,audioOnly);
@@ -2941,7 +2961,11 @@ async function exportMP4(audioOnly){
   return true}
 async function doExport(audioOnly){
   if(!S.clips.length)return toast('Add a clip first');
-  if(window.VideoEncoder&&window.VideoFrame&&window.Mp4Muxer&&window.OfflineAudioContext){try{if(await exportMP4(audioOnly))return}catch(e){fastExp=false;S.exporting=false;restoreSize();$('#exp').classList.remove('on')}}
+  if(window.VideoEncoder&&window.VideoFrame&&window.Mp4Muxer&&window.OfflineAudioContext){
+    for(let attempt=0;attempt<5;attempt++){let r;try{r=await exportMP4(audioOnly)}catch(e){fastExp=false;S.exporting=false;S.rate=1;restoreSize();$('#exp').classList.remove('on');return toast('Export failed: '+(e.message||e))}
+      if(r==='retry'){toast('The encoder stopped at this size, trying a lower setting…');continue}
+      if(r===false)return toast('This phone has no video encoder KlipLab can use');return}
+    return toast('Export failed on this phone. Try 1080p 30 fps')}
   if(!window.MediaRecorder)return toast('Export is not supported in this browser');
   pause();closeSheet();ensureAudio();S.sel=null;renderAll();
   if(document.fonts)await Promise.all(Object.keys(FONTS).map(f=>document.fonts.load(`${FONTS[f]} 40px "${f}"`).catch(()=>{})));
