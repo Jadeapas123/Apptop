@@ -11,6 +11,10 @@ perm = (
 )
 if "WRITE_EXTERNAL_STORAGE" not in s:
     s = s.replace("<application", perm + "    <application", 1)
+mic = ('    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+       '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n')
+if "RECORD_AUDIO" not in s:
+    s = s.replace("    <application", mic + "    <application", 1)
 
 s = re.sub(r'android:label="[^"]*"', 'android:label="KlipLab"', s, count=1)
 if "requestLegacyExternalStorage" not in s:

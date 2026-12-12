@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -59,7 +60,7 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
-    _web = WebViewController()
+    _web = WebViewController(onPermissionRequest: _onPermission)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(_bg)
       ..addJavaScriptChannel('KlipSave',
@@ -73,6 +74,18 @@ class _EditorPageState extends State<EditorPage> {
       // Make <input type="file"> open the phone's picker.
       platform.setOnShowFileSelector(_pickFiles);
     }
+  }
+
+  /// Voiceover: the editor asks for the microphone.
+  Future<void> _onPermission(WebViewPermissionRequest request) async {
+    if (request.types.contains(WebViewPermissionResourceType.microphone)) {
+      final status = await Permission.microphone.request();
+      if (status.isGranted) {
+        await request.grant();
+        return;
+      }
+    }
+    await request.deny();
   }
 
   Future<List<String>> _pickFiles(FileSelectorParams params) async {
@@ -121,8 +134,23 @@ class _EditorPageState extends State<EditorPage> {
           await _sink!.flush();
           await _sink!.close();
           _sink = null;
-          await Gal.putVideo(_out!.path, album: 'KlipLab');
-          await _reply(true, 'Saved to your Gallery (KlipLab album).');
+          final path = _out!.path;
+          final lower = path.toLowerCase();
+          if (lower.endsWith('.png') || lower.endsWith('.jpg')) {
+            await Gal.putImage(path, album: 'KlipLab');
+            await _reply(true, 'Saved to your Gallery (KlipLab album).');
+          } else if (lower.contains('-audio-')) {
+            final bytes = await _out!.readAsBytes();
+            final uri = await FilePicker.saveFile(
+              fileName: path.split('/').last,
+              bytes: bytes,
+              dialogTitle: 'Save audio',
+            );
+            await _reply(uri != null, uri != null ? 'Audio saved.' : 'Save cancelled.');
+          } else {
+            await Gal.putVideo(path, album: 'KlipLab');
+            await _reply(true, 'Saved to your Gallery (KlipLab album).');
+          }
           break;
       }
     } catch (e) {
