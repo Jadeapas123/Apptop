@@ -119,9 +119,6 @@ class _EditorPageState extends State<EditorPage> {
           await _sink!.flush();
           await _sink!.close();
           _sink = null;
-          if (!await Gal.hasAccess()) {
-            await Gal.requestAccess();
-          }
           await Gal.putVideo(_out!.path, album: 'KlipLab');
           await _reply(true, 'Saved to your Gallery (KlipLab album).');
           break;
