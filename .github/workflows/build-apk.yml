@@ -31,6 +31,7 @@ jobs:
           python3 tool/patch_android.py
 
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter build apk --release
 
       - run: cp build/app/outputs/flutter-apk/app-release.apk KlipLab.apk
