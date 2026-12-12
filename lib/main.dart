@@ -80,6 +80,8 @@ class _EditorPageState extends State<EditorPage> {
     var type = FileType.any;
     if (accept.contains('audio')) {
       type = FileType.audio;
+    } else if (accept.contains('video') && !accept.contains('image')) {
+      type = FileType.video; // opens the Gallery, videos only
     } else if (accept.contains('image') || accept.contains('video')) {
       type = FileType.media;
     }

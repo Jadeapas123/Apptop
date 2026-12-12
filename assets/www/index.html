@@ -153,7 +153,8 @@ textarea{width:100%;min-height:64px;background:var(--p2);border:1px solid var(--
 
 <div id="pool" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;overflow:hidden;pointer-events:none"></div>
 <input type="file" id="fileIn" accept="video/*,image/*" multiple hidden>
-<input type="file" id="audIn" accept="audio/*,video/*" hidden>
+<input type="file" id="audIn" accept="audio/*" hidden>
+<input type="file" id="audGal" accept="video/*" hidden>
 
 <script>
 {
@@ -325,7 +326,7 @@ function act(a){
   const c=selClip(),t=selText(),au=selAud(),i=c?S.clips.indexOf(c):-1;
   switch(a){
   case 'add':$('#fileIn').click();break;
-  case 'music':$('#audIn').click();break;
+  case 'music':openSheet('Add audio',[{html:`<div class="acts" style="flex-direction:column"><button class="btn acc" id="aG" style="height:52px">From Gallery (sound of a video)</button><button class="btn" id="aM" style="height:52px">Music / audio files</button></div><p class="note">From Gallery uses the sound of any video on your phone.</p>`,bind:()=>{$('#aG').onclick=()=>{closeSheet();$('#audGal').click()};$('#aM').onclick=()=>{closeSheet();$('#audIn').click()}}}]);return;
   case 'desel':S.sel=null;closeSheet();break;
   case 'ratio':openSheet('Aspect ratio',[chips('Canvas',Object.keys(RATIOS).map(k=>[k,k]),S.ratio,v=>setRatio(v))]);break;
   case 'split':{
@@ -452,8 +453,9 @@ function showResult(blob,type){
 
 /* ---------- wiring ---------- */
 $('#fileIn').onchange=e=>{const f=[...e.target.files];e.target.value='';addMedia(f)};
-$('#audIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ensureAudio();toast('Loading audio…');const src=await loadMedia(f,true);if(!src)return toast('Could not open that audio');wire(src);
+const onAud=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ensureAudio();toast('Loading audio…');const src=await loadMedia(f,true);if(!src)return toast('Could not open that audio');wire(src);
   const T=total(),st=T>0&&S.time<T-.5?S.time:0;const a={id:uid++,src,start:st,inP:0,outP:src.dur,vol:.8,rate:1};S.auds.push(a);S.sel={k:'aud',id:a.id};renderAll();addWave(src)};
+$('#audIn').onchange=onAud;$('#audGal').onchange=onAud;
 $('#emptyAdd').onclick=()=>$('#fileIn').click();
 $('#play').onclick=()=>S.playing?pause():play();
 $('#exportBtn').onclick=doExport;
