@@ -83,12 +83,14 @@ class _EditorPageState extends State<EditorPage> {
     } else if (accept.contains('image') || accept.contains('video')) {
       type = FileType.media;
     }
-    final result = await FilePicker.platform.pickFiles(
-      type: type,
-      allowMultiple: params.mode == FileSelectorMode.openMultiple,
-    );
-    if (result == null) return [];
-    return result.files
+    final List<PlatformFile> files;
+    if (params.mode == FileSelectorMode.openMultiple) {
+      files = await FilePicker.pickFiles(type: type);
+    } else {
+      final one = await FilePicker.pickFile(type: type);
+      files = one == null ? <PlatformFile>[] : [one];
+    }
+    return files
         .where((f) => f.path != null)
         .map((f) => File(f.path!).uri.toString())
         .toList();
