@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>KlipLab video editor</title>
-<meta name="claude:search" content="A mobile video editor in the style of CapCut: import clips and photos, arrange them on a scrolling timeline with a centre playhead, then split, trim, freeze, change speed and volume, add in, out and combo animations, transitions between clips, colour adjustments, filters, transform, blurred backgrounds, animated text with fonts, stickers and audio with fades and waveforms. Has undo and redo, and exports an MP4 or WebM video. Dark editing interface built for phones.">
+<meta name="claude:search" content="A mobile video editor in the style of CapCut: import clips and photos, arrange them on a scrolling timeline with a centre playhead, then split, trim, freeze, change speed and volume, add in, out and combo animations, transitions between clips, colour adjustments, filters, transform, blurred backgrounds, keyframes, overlays with chroma key (green screen), animated text with fonts, stickers and audio with fades and waveforms. Has undo and redo, and exports an MP4 or WebM video. Dark editing interface built for phones.">
 <meta name="theme-color" content="#0c0c0f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -83,7 +83,7 @@ header{display:flex;align-items:center;gap:6px;padding:8px 10px}
 </div>
 
 <style>
-#tlWrap{position:relative;height:156px;background:var(--p);border-top:1px solid var(--ln)}
+#tlWrap{position:relative;height:184px;background:var(--p);border-top:1px solid var(--ln)}
 #tl{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 #tl::-webkit-scrollbar{display:none}
 #inner{position:relative;height:100%}
@@ -96,8 +96,11 @@ header{display:flex;align-items:center;gap:6px;padding:8px 10px}
 .jn::before{content:"";position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;background:#16161b}
 .jn.on{background:var(--acc)}
 .txt,.mus{position:absolute;height:26px;border-radius:6px;border:2px solid transparent;font-size:12px;font-weight:700;padding:3px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.txt{top:92px;background:var(--txt);color:#2b1c00}
-.mus{top:122px;background:var(--mus) no-repeat;color:#fff;text-shadow:0 1px 2px #000}
+.txt{top:122px;background:var(--txt);color:#2b1c00}
+.mus{top:152px;background:var(--mus) no-repeat;color:#fff;text-shadow:0 1px 2px #000}
+.ov{position:absolute;top:92px;height:26px;border-radius:6px;border:2px solid transparent;background:#9b5cff repeat-x left center/auto 100%;font-size:12px;font-weight:700;padding:3px 7px;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden}
+.ov.sel{border-color:#fff;box-shadow:0 0 0 1px #000}
+.kf{position:absolute;top:3px;width:9px;height:9px;background:#ffd23f;border:1px solid #000;transform:rotate(45deg);pointer-events:none}
 .hint{position:absolute;top:44px;color:var(--mu);font-size:13px;white-space:nowrap}
 #ph{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none;z-index:3}
 #ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:#fff}
@@ -165,13 +168,14 @@ textarea{width:100%;min-height:64px;background:var(--p2);border:1px solid var(--
 <input type="file" id="fileIn" accept="video/*,image/*" multiple hidden>
 <input type="file" id="audIn" accept="audio/*" hidden>
 <input type="file" id="audGal" accept="video/*" hidden>
+<input type="file" id="ovIn" accept="video/*,image/*" hidden>
 
 <script>
 {
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),g=cv.getContext('2d'),tl=$('#tl'),inner=$('#inner'),stage=$('#stage');
 const bA=document.createElement('canvas'),cA=bA.getContext('2d'),bB=document.createElement('canvas'),cB=bB.getContext('2d');
-const S={clips:[],texts:[],auds:[],ratio:'9:16',bg:{mode:'blur',color:'#000000'},time:0,playing:false,sel:null,pps:50,exporting:false,stopAt:null};
+const S={clips:[],texts:[],auds:[],ovs:[],ratio:'9:16',bg:{mode:'blur',color:'#000000'},time:0,playing:false,sel:null,pps:50,exporting:false,stopAt:null};
 let uid=1,ac=null,master=null,recDest=null,seg=null,raf=0,expect=-1,rec=null,dl=null;
 const cache=new Map(),undoS=[],redoS=[];
 const RATIOS={'9:16':[720,1280],'16:9':[1280,720],'1:1':[1080,1080],'4:5':[864,1080],'3:4':[810,1080]};
@@ -209,7 +213,10 @@ const IC={
  tf:'<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
  freeze:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>',
  sticker:'<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 10h.01M15 10h.01"/>',
- bg:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>'
+ bg:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+ kf:'<path d="M12 3l9 9-9 9-9-9z"/>',
+ ov:'<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="10" width="7" height="7" rx="1"/>',
+ key:'<path d="M4 20L20 4M7 4h13v13"/><circle cx="8" cy="16" r="2"/>'
 };
 const ico=k=>`<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -226,13 +233,13 @@ const cKey=c=>c.inP+'|'+c.outP+'|'+c.speed;
 let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1800)}
 
 /* ---------- model & undo ---------- */
-function mkClip(src){return{id:uid++,src,inP:0,outP:src.dur,speed:1,vol:1,filter:'none',fit:'fit',adj:{...ADJ0},anim:{inT:'none',inD:.5,outT:'none',outD:.5,combo:'none'},tr:{t:'none',d:.5},tf:{s:1,x:0,y:0,r:0,fh:false,fv:false,op:1}}}
-const cClip=c=>({...c,adj:{...c.adj},anim:{...c.anim},tr:{...c.tr},tf:{...c.tf}});
+function mkClip(src){return{id:uid++,src,inP:0,outP:src.dur,speed:1,vol:1,filter:'none',fit:'fit',adj:{...ADJ0},anim:{inT:'none',inD:.5,outT:'none',outD:.5,combo:'none'},tr:{t:'none',d:.5},tf:{s:1,x:0,y:0,r:0,fh:false,fv:false,op:1},kf:[]}}
+const cClip=c=>({...c,adj:{...c.adj},anim:{...c.anim},tr:{...c.tr},tf:{...c.tf},kf:(c.kf||[]).map(k=>({...k})),...(c.chroma?{chroma:{...c.chroma}}:{}),_ck:null});
 const cText=t=>({...t,anim:{...t.anim},_bb:null});
 const cAud=a=>({...a});
-function snap(){return{clips:S.clips.map(cClip),texts:S.texts.map(cText),auds:S.auds.map(cAud),ratio:S.ratio,bg:{...S.bg}}}
+function snap(){return{ovs:S.ovs.map(cClip),clips:S.clips.map(cClip),texts:S.texts.map(cText),auds:S.auds.map(cAud),ratio:S.ratio,bg:{...S.bg}}}
 function pushUndo(){undoS.push(snap());if(undoS.length>60)undoS.shift();redoS.length=0;updUR()}
-function restore(s){S.clips=s.clips.map(cClip);S.texts=s.texts.map(cText);S.auds=s.auds.map(cAud);S.bg={...s.bg};if(s.ratio!==S.ratio)setRatio(s.ratio);S.sel=null;closeSheet();$('#empty').style.display=S.clips.length?'none':'flex';renderAll();seek(S.time)}
+function restore(s){S.clips=s.clips.map(cClip);S.ovs=(s.ovs||[]).map(cClip);S.texts=s.texts.map(cText);S.auds=s.auds.map(cAud);S.bg={...s.bg};if(s.ratio!==S.ratio)setRatio(s.ratio);S.sel=null;closeSheet();$('#empty').style.display=S.clips.length?'none':'flex';renderAll();seek(S.time)}
 function undo(){if(!undoS.length)return;if(S.playing)pause();redoS.push(snap());restore(undoS.pop());updUR();toast('Undo')}
 function redo(){if(!redoS.length)return;if(S.playing)pause();undoS.push(snap());restore(redoS.pop());updUR();toast('Redo')}
 function updUR(){$('#undoB').disabled=!undoS.length;$('#redoB').disabled=!redoS.length}
@@ -240,7 +247,7 @@ function updUR(){$('#undoB').disabled=!undoS.length;$('#redoB').disabled=!redoS.
 /* ---------- audio ---------- */
 function ensureAudio(){
   if(!ac){try{const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();master=ac.createGain();master.connect(ac.destination);if(ac.createMediaStreamDestination){recDest=ac.createMediaStreamDestination();master.connect(recDest)}
-    S.clips.forEach(c=>wire(c.src));S.auds.forEach(a=>wire(a.src))}catch(e){ac=null}}
+    S.clips.forEach(c=>wire(c.src));S.auds.forEach(a=>wire(a.src));S.ovs.forEach(o=>wire(o.src))}catch(e){ac=null}}
   if(ac&&ac.state==='suspended')ac.resume().catch(()=>{});
 }
 function wire(src){if(!ac||src.gain||src.kind==='image')return;try{const n=ac.createMediaElementSource(src.el);src.gain=ac.createGain();n.connect(src.gain);src.gain.connect(master)}catch(e){}}
@@ -309,7 +316,7 @@ function drawLayer(x,c,tc){
   x.save();x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.filter='none';
   x.fillStyle=S.bg.mode==='color'?S.bg.color:'#000';x.fillRect(0,0,W,H);
   if(S.bg.mode==='blur'&&sw&&sh){const k=Math.max(W/sw,H/sh)*1.1;x.filter=`blur(${Math.round(W/24)}px) brightness(.7)`;try{x.drawImage(el,(W-sw*k)/2,(H-sh*k)/2,sw*k,sh*k)}catch(e){}x.filter='none'}
-  if(sw&&sh){const f=clipFx(c,tc),T=c.tf,k=c.fit==='fill'?Math.max(W/sw,H/sh):Math.min(W/sw,H/sh),dw=sw*k,dh=sh*k;
+  if(sw&&sh){const f=clipFx(c,tc),T=tfAt(c,tc),k=c.fit==='fill'?Math.max(W/sw,H/sh):Math.min(W/sw,H/sh),dw=sw*k,dh=sh*k;
     x.globalAlpha=Math.max(0,Math.min(1,f.a*T.op));
     x.translate(W/2+(f.dx+T.x)*W,H/2+(f.dy+T.y)*H);x.rotate(f.r+T.r*Math.PI/180);
     const sc=f.s*T.s;x.scale(sc*(T.fh?-1:1),sc*(T.fv?-1:1));
@@ -349,6 +356,7 @@ function draw(){
     const n=S.clips[L.i+1];
     if(n&&n.tr.t!=='none'&&c.src.kind==='video'&&l-tc<.4){let ch=cache.get(c.id);if(!ch){ch={cv:document.createElement('canvas')};cache.set(c.id,ch)}
       if(ch.cv.width!==W||ch.cv.height!==H){ch.cv.width=W;ch.cv.height=H}ch.cv.getContext('2d').drawImage(bB,0,0);ch.key=cKey(c)}}
+  for(const o of S.ovs){const tc=S.time-o.start;if(tc>=0&&tc<len(o))drawOv(o,tc);else o._bb=null}
   for(const t of S.texts){if(S.time>=t.start&&S.time<t.start+t.dur)drawText(t,W,H);else t._bb=null}
   if(!S.exporting&&S.sel&&S.sel.k==='text'){const t=S.texts.find(x=>x.id===S.sel.id);if(t&&t._bb){g.strokeStyle='#fff';g.lineWidth=Math.max(2,W/360);g.setLineDash([W/60,W/90]);const b=t._bb;g.strokeRect(b.x,b.y,b.w,b.h);g.setLineDash([])}}
 }
@@ -398,7 +406,7 @@ function setRatio(r){S.ratio=r;const[w,h]=RATIOS[r];cv.width=bA.width=bB.width=w
 /* ---------- seeking & playback ---------- */
 let seekBusy=false,seekAgain=false;
 function seek(t){
-  S.time=Math.max(0,Math.min(t,total()));updTime();
+  S.time=Math.max(0,Math.min(t,total()));updTime();seekOvs();
   const L=locate(S.time);if(!L){draw();return}
   if(L.c.src.kind!=='video'){draw();return}
   const el=L.c.src.el;if(Math.abs(el.currentTime-L.local)<.04&&el.readyState>=2){draw();return}
@@ -412,7 +420,7 @@ function play(){
   if(!S.clips.length)return;ensureAudio();if(S.time>=total()-.05)S.time=0;
   S.playing=true;setPlayIcon();startSeg();syncAud(true);cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
 }
-function pause(){S.playing=false;S.stopAt=null;setPlayIcon();cancelAnimationFrame(raf);S.clips.forEach(c=>{if(c.src.kind==='video')c.src.el.pause()});S.auds.forEach(a=>a.src.el.pause())}
+function pause(){S.playing=false;S.stopAt=null;setPlayIcon();cancelAnimationFrame(raf);S.clips.forEach(c=>{if(c.src.kind==='video')c.src.el.pause()});S.auds.forEach(a=>a.src.el.pause());S.ovs.forEach(o=>{if(o.src.kind==='video')o.src.el.pause()})}
 function startSeg(){
   const L=locate(S.time);seg={...L,wall:performance.now(),t0:S.time};const c=L.c;
   S.clips.forEach(x=>{if(x.src.kind==='video'&&x.src.el!==c.src.el)x.src.el.pause()});
@@ -437,7 +445,11 @@ function syncAud(force){
       const pos=cur.inP+lt*cur.rate;if(force||Math.abs(el.currentTime-pos)>.3)el.currentTime=pos;el.playbackRate=cur.rate;setVol(src,cur.vol*Math.max(0,Math.min(1,f)));
       if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{})}}
     else if(!el.paused)el.pause()}
+  for(const o of S.ovs){if(o.src.kind!=='video')continue;const el=o.src.el,inR=S.playing&&S.time>=o.start&&S.time<o.start+len(o);
+    if(inR){const pos=o.inP+(S.time-o.start)*o.speed;if(force||Math.abs(el.currentTime-pos)>.25)el.currentTime=pos;el.playbackRate=o.speed;setVol(o.src,o.vol);if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{})}}
+    else if(!el.paused)el.pause()}
 }
+function seekOvs(){for(const o of S.ovs){if(o.src.kind!=='video')continue;const tc=S.time-o.start;if(tc<0||tc>=len(o))continue;const el=o.src.el,pos=o.inP+tc*o.speed;if(Math.abs(el.currentTime-pos)>.04){el.currentTime=pos;el.addEventListener('seeked',()=>{if(!S.playing)draw()},{once:true})}}}
 
 /* ---------- timeline ---------- */
 const isSel=(k,id)=>S.sel&&S.sel.k===k&&S.sel.id===id?' sel':'';
@@ -446,10 +458,11 @@ function renderTL(){
   const step=pps>=40?1:pps>=16?2:pps>=8?5:10,lab=step*(pps*step>=60?1:2);let h='';
   for(let s=0;s<=T+.001;s+=step)h+=`<div class="tick" style="left:${pad+s*pps}px">${Math.round(s)%lab===0?`<span>${Math.floor(s/60)}:${String(Math.round(s)%60).padStart(2,'0')}</span>`:''}</div>`;
   let t=0;S.clips.forEach((c,i)=>{const w=len(c)*pps,A=c.anim,an=A.inT!=='none'||A.outT!=='none'||A.combo!=='none';
-    h+=`<div class="clip${isSel('clip',c.id)}" data-k="clip" data-id="${c.id}" style="left:${pad+t*pps}px;width:${Math.max(w-2,6)}px;${c.src.thumb?`background-image:url('${c.src.thumb}')`:''}"><span>${c.speed!==1?c.speed+'x · ':''}${len(c).toFixed(1)}s${an?' · Anim':''}</span></div>`;
+    h+=`<div class="clip${isSel('clip',c.id)}" data-k="clip" data-id="${c.id}" style="left:${pad+t*pps}px;width:${Math.max(w-2,6)}px;${c.src.thumb?`background-image:url('${c.src.thumb}')`:''}"><span>${c.speed!==1?c.speed+'x · ':''}${len(c).toFixed(1)}s${an?' · Anim':''}</span>${c.kf.map(k=>`<i class="kf" style="left:${k.t*pps-5}px"></i>`).join('')}</div>`;
     if(i>0)h+=`<button class="jn${c.tr.t!=='none'?' on':''}" data-k="jn" data-id="${c.id}" style="left:${pad+t*pps-11}px" aria-label="Transition"></button>`;
     t+=len(c)});
   if(!S.clips.length)h+=`<div class="hint" style="left:${pad+10}px">Tap Add to import clips</div>`;
+  S.ovs.forEach(o=>h+=`<div class="ov${isSel('ov',o.id)}" data-k="ov" data-id="${o.id}" style="left:${pad+o.start*pps}px;width:${Math.max(len(o)*pps,24)}px;${o.src.thumb?`background-image:url('${o.src.thumb}')`:''}">${o.chroma.on?'Key · ':''}Overlay${o.kf.map(k=>`<i class="kf" style="left:${k.t*pps-5}px"></i>`).join('')}</div>`);
   S.texts.forEach(x=>h+=`<div class="txt${isSel('text',x.id)}" data-k="text" data-id="${x.id}" style="left:${pad+x.start*pps}px;width:${Math.max(x.dur*pps,28)}px">T&nbsp; ${esc(x.text.split('\n')[0])}</div>`);
   S.auds.forEach(a=>{const w=Math.max(Math.min(alen(a),Math.max(T-a.start,.3))*pps,10),src=a.src,bg=src.wave?`background-image:url('${src.wave}');background-size:${src.dur/a.rate*pps}px 100%;background-position:${-a.inP/a.rate*pps}px 0;`:'';h+=`<div class="mus${isSel('aud',a.id)}" data-k="aud" data-id="${a.id}" style="left:${pad+a.start*pps}px;width:${w}px;${bg}">${esc(src.name)}</div>`});
   inner.innerHTML=h;scrollToTime();
@@ -463,8 +476,9 @@ function zoom(f){S.pps=Math.max(6,Math.min(900,S.pps*f));renderTL()}
 /* ---------- tools ---------- */
 function renderTools(){
   const s=S.sel;let it;
-  if(!s)it=[['add','Add','add'],['split','Split','split'],['music','Audio','music'],['text','Text','text'],['sticker','Stickers','sticker'],['bg','Background','bg'],['ratio','Ratio','ratio']];
-  else if(s.k==='clip')it=[['done','Done','desel','done'],['split','Split','split'],['anim','Animation','anim'],['trans','Transition','trans'],['adjust','Adjust','adjust'],['filter','Filters','filter'],['speed','Speed','speed'],['vol','Volume','vol'],['tf','Transform','tf'],['freeze','Freeze','freeze'],['music','Extract audio','extract'],['trim','Trim','trim'],['fit','Fit / Fill','fit'],['left','Move left','mleft'],['right','Move right','mright'],['dup','Duplicate','dup'],['del','Delete','del','bad']];
+  if(!s)it=[['add','Add','add'],['split','Split','split'],['music','Audio','music'],['text','Text','text'],['ov','Overlay','overlay'],['sticker','Stickers','sticker'],['bg','Background','bg'],['ratio','Ratio','ratio']];
+  else if(s.k==='clip')it=[['done','Done','desel','done'],['split','Split','split'],['anim','Animation','anim'],['trans','Transition','trans'],['adjust','Adjust','adjust'],['filter','Filters','filter'],['speed','Speed','speed'],['vol','Volume','vol'],['tf','Transform','tf'],['kf','Keyframe','tf'],['freeze','Freeze','freeze'],['music','Extract audio','extract'],['trim','Trim','trim'],['fit','Fit / Fill','fit'],['left','Move left','mleft'],['right','Move right','mright'],['dup','Duplicate','dup'],['del','Delete','del','bad']];
+  else if(s.k==='ov')it=[['done','Done','desel','done'],['split','Split','split'],['tf','Transform','otf'],['kf','Keyframe','otf'],['key','Chroma key','ochroma'],['anim','Animation','oanim'],['adjust','Adjust','oadj'],['filter','Filters','ofilter'],['vol','Volume','ovol'],['trim','Trim','otrim'],['left','Position','opos'],['dup','Duplicate','odup'],['del','Delete','odel','bad']];
   else if(s.k==='text')it=[['done','Done','desel','done'],['edit','Edit','tedit'],['anim','Animation','tanim'],['dup','Duplicate','tdup'],['del','Delete','tdel','bad']];
   else it=[['done','Done','desel','done'],['split','Split','split'],['trim','Trim','atrim'],['left','Position','apos'],['vol','Volume & fade','avol'],['dup','Duplicate','adup'],['del','Delete','adel','bad']];
   $('#tools').innerHTML=it.map(([i,l,a,c])=>`<button class="tool ${c||''}" data-a="${a}">${ico(i)}${l}</button>`).join('');
@@ -472,25 +486,39 @@ function renderTools(){
 $('#tools').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a)});
 const selClip=()=>S.sel&&S.sel.k==='clip'?S.clips.find(c=>c.id===S.sel.id):null;
 const selAud=()=>S.sel&&S.sel.k==='aud'?S.auds.find(a=>a.id===S.sel.id):null;
+const selOv=()=>S.sel&&S.sel.k==='ov'?S.ovs.find(o=>o.id===S.sel.id):null;
 const selText=()=>S.sel&&S.sel.k==='text'?S.texts.find(t=>t.id===S.sel.id):null;
 function renderAll(){renderTL();renderTools();updTime()}
-const NOUNDO=new Set(['add','music','desel','extract','freeze']);
+const NOUNDO=new Set(['add','music','desel','extract','freeze','overlay']);
 function act(a){
   if(S.playing)pause();
-  const c=selClip(),t=selText(),au=selAud(),i=c?S.clips.indexOf(c):-1;
+  const c=selClip(),t=selText(),au=selAud(),ov=selOv(),i=c?S.clips.indexOf(c):-1;
   if(!NOUNDO.has(a))pushUndo();
   switch(a){
   case 'add':$('#fileIn').click();break;
+  case 'overlay':if(!S.clips.length)return toast('Add a main clip first');$('#ovIn').click();break;
+  case 'otf':if(ov)tfSheet(ov);return;
+  case 'ochroma':if(ov)chromaSheet(ov);return;
+  case 'oanim':if(ov)animSheet(ov);return;
+  case 'oadj':if(ov)adjSheet(ov);return;
+  case 'ofilter':if(ov)openSheet('Filters',[chips('Look',Object.entries(FILTERS).map(([k,v])=>[k,v[0]]),ov.filter,v=>{ov.filter=v;draw()})]);return;
+  case 'ovol':if(ov)openSheet('Overlay volume',[slider('Volume',0,2,.05,ov.vol,v=>Math.round(v*100)+'%',v=>ov.vol=v)]);return;
+  case 'otrim':if(!ov)return;if(ov.src.kind==='image')openSheet('Overlay duration',[slider('Duration',.5,Math.max(15,total()),.1,ov.outP,v=>v.toFixed(1)+'s',v=>{ov.outP=v;renderTL()})]);
+    else openSheet('Trim overlay',[slider('Start',0,ov.src.dur,.05,ov.inP,fmt,(v,el)=>{ov.inP=Math.min(v,ov.outP-.1);el.value=ov.inP;renderTL();seek(ov.start)}),slider('End',0,ov.src.dur,.05,ov.outP,fmt,(v,el)=>{ov.outP=Math.max(v,ov.inP+.1);el.value=ov.outP;renderTL();seek(ov.start+len(ov)-.03)})]);return;
+  case 'opos':if(ov)openSheet('Overlay position',[slider('Starts at',0,Math.max(total()-.1,.1),.05,ov.start,fmt,v=>{ov.start=v;renderTL();seek(v+.01)})]);return;
+  case 'odup':if(ov){const n={...cClip(ov),id:uid++,start:ov.start+len(ov)};S.ovs.push(n);S.sel={k:'ov',id:n.id}}break;
+  case 'odel':if(ov){S.ovs.splice(S.ovs.indexOf(ov),1);if(ov.src.kind==='video')ov.src.el.pause();S.sel=null;closeSheet()}break;
   case 'music':openSheet('Add audio',[{html:`<div class="acts" style="flex-direction:column"><button class="btn acc" id="aG" style="height:52px">From Gallery (sound of a video)</button><button class="btn" id="aM" style="height:52px">Music / audio files</button></div><p class="note">From Gallery uses the sound of any video on your phone.</p>`,bind:()=>{$('#aG').onclick=()=>{closeSheet();$('#audGal').click()};$('#aM').onclick=()=>{closeSheet();$('#audIn').click()}}}]);return;
   case 'desel':S.sel=null;closeSheet();break;
   case 'ratio':openSheet('Aspect ratio',[chips('Canvas',Object.keys(RATIOS).map(k=>[k,k]),S.ratio,v=>setRatio(v))]);return;
   case 'bg':bgSheet();return;
   case 'sticker':openSheet('Stickers',[{html:`<div class="chips wrap" id="stk">${STICKERS.map(s=>`<button class="stk" data-s="${s}">${s}</button>`).join('')}</div>`,bind:()=>{$('#stk').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const n=newText(b.dataset.s);n.size=18;n.style='plain';n.anim.inT='pop';closeSheet();S.sel={k:'text',id:n.id};renderAll();seek(n.start+.01)}}}]);return;
   case 'split':{
+    if(ov){const lt=S.time-ov.start;if(lt<.05||len(ov)-lt<.05)return toast('Move the playhead inside the overlay');const n=splitItem(ov,lt);n.start=S.time;S.ovs.push(n);S.sel={k:'ov',id:n.id};toast('Overlay split');break}
     if(au){const lt=S.time-au.start;if(lt<.05||alen(au)-lt<.05)return toast('Move the playhead inside the audio');const n=splitAud(au);S.sel={k:'aud',id:n.id};toast('Audio split');break}
     if(!S.clips.length&&!S.auds.length)return toast('Add a clip first');
     let did=0;
-    if(S.clips.length){const L=locate(S.time),x=L.c;if((!c||c===x)&&L.local-x.inP>=.05&&x.outP-L.local>=.05){const n={...cClip(x),id:uid++,inP:L.local,tr:{t:'none',d:.5}};x.outP=L.local;S.clips.splice(L.i+1,0,n);if(c)S.sel={k:'clip',id:n.id};did++}}
+    if(S.clips.length){const L=locate(S.time),x=L.c;if((!c||c===x)&&L.local-x.inP>=.05&&x.outP-L.local>=.05){const n=splitItem(x,S.time-L.s);n.tr={t:'none',d:.5};S.clips.splice(L.i+1,0,n);if(c)S.sel={k:'clip',id:n.id};did++}}
     if(!c)S.auds.slice().forEach(a=>{const lt=S.time-a.start;if(lt>=.05&&alen(a)-lt>=.05){splitAud(a);did++}});
     toast(did?(c?'Clip split':'Split at playhead (video + audio)'):'Move the playhead inside a clip');break}
   case 'extract':{if(!c||c.src.kind!=='video')return toast('Select a video clip');extractAudio(c);return}
@@ -528,6 +556,42 @@ function act(a){
   }
   renderAll();seek(S.time);
 }
+function splitItem(x,lt){const cut=x.inP+lt*x.speed,n={...cClip(x),id:uid++,inP:cut};
+  n.kf=x.kf.filter(k=>k.t>=lt).map(k=>({...k,t:k.t-lt}));x.kf=x.kf.filter(k=>k.t<=lt);x.outP=cut;return n}
+function tfAt(o,tc){const b=o.tf,k=o.kf;if(!k||!k.length)return b;const a=k[0],z=k[k.length-1];let v;
+  if(tc<=a.t)v=a;else if(tc>=z.t)v=z;else{let i=0;while(k[i+1].t<tc)i++;const p=k[i],q=k[i+1],u=(tc-p.t)/((q.t-p.t)||1),e=u*u*(3-2*u);v={};for(const n of ['s','x','y','r','op'])v[n]=p[n]+(q[n]-p[n])*e}
+  return{...b,s:v.s,x:v.x,y:v.y,r:v.r,op:v.op}}
+const pickKF=T=>({s:T.s,x:T.x,y:T.y,r:T.r,op:T.op});
+const itemTc=o=>Math.max(0,Math.min(len(o)-.001,S.time-(o.ov?o.start:startOf(o))));
+function setTf(o,p,v){if(o.kf.length){const tc=itemTc(o);let k=o.kf.find(k=>Math.abs(k.t-tc)<1/60);if(!k){k={t:tc,...pickKF(tfAt(o,tc))};o.kf.push(k);o.kf.sort((a,b)=>a.t-b.t);renderTL();const h=$('#shT'),kb=$('#kfB');if(h&&h.textContent.startsWith('Transform'))h.textContent=`Transform · ${o.kf.length} keyframes`;if(kb)kb.textContent='Remove keyframe here'}k[p]=v}else o.tf[p]=v}
+function hex2rgb(h){const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]}
+function drawOv(o,tc){
+  const W=cv.width,H=cv.height,el=o.src.el,[sw,sh]=dims(o);if(!sw||!sh){o._bb=null;return}
+  const f=clipFx(o,tc),T=tfAt(o,tc),base=Math.min(W/sw,H/sh),dw=sw*base,dh=sh*base;let img=el;
+  if(o.chroma.on){const m=Math.min(1,540/Math.max(sw,sh)),cw=Math.max(1,Math.round(sw*m)),chh=Math.max(1,Math.round(sh*m));
+    if(!o._ck){o._ck=document.createElement('canvas')}const ck=o._ck;if(ck.width!==cw||ck.height!==chh){ck.width=cw;ck.height=chh}
+    const x=ck.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,cw,chh);try{x.drawImage(el,0,0,cw,chh)}catch(e){}
+    const id=x.getImageData(0,0,cw,chh),d=id.data,[kr,kg,kb]=hex2rgb(o.chroma.color),kcb=-.169*kr-.331*kg+.5*kb,kcr=.5*kr-.419*kg-.081*kb;
+    const th=o.chroma.sim/100*90,sm=Math.max(1,o.chroma.smooth/100*60),gk=kg>kr&&kg>kb,bk=kb>kr&&kb>kg;
+    for(let i=0;i<d.length;i+=4){const r=d[i],g2=d[i+1],b=d[i+2],cb=-.169*r-.331*g2+.5*b,cr=.5*r-.419*g2-.081*b,dist=Math.hypot(cb-kcb,cr-kcr);
+      let a=dist<th?0:dist<th+sm?(dist-th)/sm:1;d[i+3]=d[i+3]*a;
+      if(a<1&&a>0){if(gk&&g2>Math.max(r,b))d[i+1]=Math.max(r,b);if(bk&&b>Math.max(r,g2))d[i+2]=Math.max(r,g2)}}
+    x.putImageData(id,0,0);img=ck}
+  const sc=f.s*T.s,cx=W/2+(f.dx+T.x)*W,cy=H/2+(f.dy+T.y)*H;
+  o._bb={x:cx-dw*sc/2,y:cy-dh*sc/2,w:dw*sc,h:dh*sc};
+  g.save();g.globalAlpha=Math.max(0,Math.min(1,f.a*T.op));g.translate(cx,cy);g.rotate(f.r+T.r*Math.PI/180);g.scale(sc*(o.tf.fh?-1:1),sc*(o.tf.fv?-1:1));
+  g.filter=fstr(o,f.b);try{g.drawImage(img,-dw/2,-dh/2,dw,dh)}catch(e){}g.restore();
+  if(!S.exporting&&S.sel&&S.sel.k==='ov'&&S.sel.id===o.id){g.save();g.strokeStyle='#fff';g.lineWidth=Math.max(2,W/360);g.setLineDash([W/60,W/90]);g.strokeRect(o._bb.x,o._bb.y,o._bb.w,o._bb.h);g.restore()}
+}
+let pickFor=null;
+function chromaSheet(o){const C=o.chroma;
+  openSheet('Chroma key',[
+    chips('Remove colour',[['on','On'],['off','Off']],C.on?'on':'off',v=>{C.on=v==='on';renderTL();draw()}),
+    {html:`<div class="row full"><span>Colour to remove</span><div class="chips" id="ckc">${[['#00ff00','Green'],['#00b140','Studio green'],['#0047bb','Blue'],['#ffffff','White'],['#000000','Black']].map(([c,l])=>`<button class="sw${c===C.color?' on':''}" data-c="${c}" style="background:${c}" aria-label="${l}"></button>`).join('')}<button class="chip" id="ckPick">Pick from preview</button><span class="sw on" style="background:${C.color};display:inline-block" aria-label="Current colour"></span></div></div>`,
+     bind:()=>{$('#ckc').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;C.color=b.dataset.c;C.on=true;chromaSheet(o);renderTL();draw()};$('#ckPick').onclick=()=>{pickFor=o;toast('Tap the colour to remove on the preview')}}},
+    slider('Strength',0,100,1,C.sim,v=>String(Math.round(v)),v=>{C.sim=v;draw()}),
+    slider('Edge',0,100,1,C.smooth,v=>String(Math.round(v)),v=>{C.smooth=v;draw()}),
+    {html:'<p class="note">Removes a background colour, like a green screen, from this overlay so the main video shows through.</p>'}])}
 function newText(txt){const T=total();const n={id:uid++,text:txt,start:T>0?Math.min(S.time,Math.max(0,T-1)):0,dur:3,size:9,color:'#ffffff',style:'outline',font:'Outfit',x:.5,y:.5,anim:{inT:'none',inD:.5,outT:'none',outD:.5,loop:'none'}};S.texts.push(n);return n}
 function splitAud(a){const cut=a.inP+(S.time-a.start)*a.rate,n={...a,id:uid++,start:S.time,inP:cut,fin:0};a.outP=cut;a.fout=0;S.auds.splice(S.auds.indexOf(a)+1,0,n);return n}
 async function extractAudio(c){
@@ -545,7 +609,7 @@ async function freeze(c,L){
   const url=URL.createObjectURL(blob),img=new Image();await new Promise(r=>{img.onload=r;img.onerror=r;img.src=url});
   pushUndo();
   const src={kind:'image',el:img,url,dur:3,thumb:url,name:'Freeze',w:cc.width,h:cc.height};
-  const fr={...cClip(c),id:uid++,src,inP:0,outP:3,speed:1,vol:1,anim:{inT:'none',inD:.5,outT:'none',outD:.5,combo:'none'},tr:{t:'none',d:.5}};
+  const fr={...cClip(c),id:uid++,src,inP:0,outP:3,speed:1,vol:1,kf:[],anim:{inT:'none',inD:.5,outT:'none',outD:.5,combo:'none'},tr:{t:'none',d:.5}};
   const i=S.clips.indexOf(c);
   if(L.local-c.inP>.05&&c.outP-L.local>.05){const n={...cClip(c),id:uid++,inP:L.local,tr:{t:'none',d:.5}};c.outP=L.local;S.clips.splice(i+1,0,fr,n)}else S.clips.splice(i+1,0,fr);
   S.sel={k:'clip',id:fr.id};renderAll();seek(startOf(fr)+.01);toast('Freeze frame added (3s)');
@@ -563,12 +627,12 @@ async function addWave(src){
 
 /* ---------- sheets ---------- */
 function previewRange(a,b){if(!S.clips.length)return;S.time=Math.max(0,a);S.stopAt=Math.min(b,total());play();S.stopAt=Math.min(b,total())}
-function animSheet(c){const A=c.anim,pv=()=>{const s=startOf(c);previewRange(s,s+len(c))};
+function animSheet(c){const A=c.anim,pv=()=>{const s=c.ov?c.start:startOf(c);previewRange(s,s+len(c))};
   openSheet('Clip animation',[
     chips('In',ANIM_IN,A.inT,v=>{A.inT=v;renderTL();pv()}),slider('In length',.1,3,.1,A.inD,v=>v.toFixed(1)+'s',v=>A.inD=v),
     chips('Out',ANIM_OUT,A.outT,v=>{A.outT=v;renderTL();pv()}),slider('Out length',.1,3,.1,A.outD,v=>v.toFixed(1)+'s',v=>A.outD=v),
     chips('Combo (whole clip)',COMBO,A.combo,v=>{A.combo=v;renderTL();pv()}),
-    {html:`<div class="acts"><button class="btn" id="anPv">Preview</button><button class="btn" id="anAll">Apply to all clips</button></div>`,bind:()=>{$('#anPv').onclick=pv;$('#anAll').onclick=()=>{S.clips.forEach(x=>x.anim={...A});renderTL();toast('Animation applied to all clips')}}}])}
+    {html:`<div class="acts"><button class="btn" id="anPv">Preview</button>${c.ov?'':'<button class="btn" id="anAll">Apply to all clips</button>'}</div>`,bind:()=>{$('#anPv').onclick=pv;if(!c.ov)$('#anAll').onclick=()=>{S.clips.forEach(x=>x.anim={...A});renderTL();toast('Animation applied to all clips')}}}])}
 function trSheet(c){const i=S.clips.indexOf(c);if(i<1)return toast('Select the second clip of a cut to add a transition');const T=c.tr;
   const pv=()=>{const s=startOf(c);previewRange(s-1,s+trDur(i)+.6)};
   openSheet('Transition',[chips('Style',TRANS,T.t,v=>{T.t=v;renderTL();pv()}),slider('Length',.1,2,.1,T.d,v=>v.toFixed(1)+'s',v=>T.d=v),
@@ -576,15 +640,19 @@ function trSheet(c){const i=S.clips.indexOf(c);if(i<1)return toast('Select the s
 function adjSheet(c){const a=c.adj,P=[['bri','Brightness',-100,100],['con','Contrast',-100,100],['sat','Saturation',-100,100],['exp','Exposure',-100,100],['warm','Warmth',-100,100],['hue','Hue',-100,100],['fade','Fade',0,100],['vig','Vignette',0,100],['blur','Blur',0,100]];
   openSheet('Adjust',[...P.map(([k,l,mn,mx])=>slider(l,mn,mx,1,a[k],v=>String(Math.round(v)),v=>{a[k]=v;draw()})),
     {html:`<div class="acts"><button class="btn" id="aRst">Reset</button><button class="btn" id="aAll">Apply to all clips</button></div>`,bind:()=>{$('#aRst').onclick=()=>{c.adj={...ADJ0};adjSheet(c);draw()};$('#aAll').onclick=()=>{S.clips.forEach(x=>x.adj={...c.adj});toast('Adjustments applied to all clips')}}}])}
-function tfSheet(c){const T=c.tf;
-  openSheet('Transform',[
-    slider('Scale',.2,3,.01,T.s,v=>Math.round(v*100)+'%',v=>{T.s=v;draw()}),
-    slider('Move X',-1,1,.01,T.x,v=>String(Math.round(v*100)),v=>{T.x=v;draw()}),
-    slider('Move Y',-1,1,.01,T.y,v=>String(Math.round(v*100)),v=>{T.y=v;draw()}),
-    slider('Rotate',-180,180,1,T.r,v=>Math.round(v)+'°',v=>{T.r=v;draw()}),
-    slider('Opacity',0,1,.01,T.op,v=>Math.round(v*100)+'%',v=>{T.op=v;draw()}),
-    {html:`<div class="acts"><button class="btn" id="t90">Rotate 90°</button><button class="btn" id="tMir">Mirror</button><button class="btn" id="tFlp">Flip</button><button class="btn" id="tRst">Reset</button></div>`,
-     bind:()=>{const re=()=>{tfSheet(c);draw()};$('#t90').onclick=()=>{T.r=((T.r+270)%360)-180;re()};$('#tMir').onclick=()=>{T.fh=!T.fh;re()};$('#tFlp').onclick=()=>{T.fv=!T.fv;re()};$('#tRst').onclick=()=>{c.tf={s:1,x:0,y:0,r:0,fh:false,fv:false,op:1};re()}}}])}
+function tfSheet(o){const cur=tfAt(o,itemTc(o)),atKF=o.kf.some(k=>Math.abs(k.t-itemTc(o))<1/60);
+  const re=()=>{tfSheet(o);renderTL();draw()};
+  openSheet(o.kf.length?`Transform · ${o.kf.length} keyframe${o.kf.length>1?'s':''}`:'Transform',[
+    {html:`<div class="acts" style="margin-top:0"><button class="btn acc" id="kfB">${atKF?'Remove keyframe here':'Add keyframe here'}</button><button class="btn" id="kfC"${o.kf.length?'':' disabled'}>Clear keyframes</button></div>`,
+     bind:()=>{$('#kfB').onclick=()=>{const tc=itemTc(o);if(atKF)o.kf=o.kf.filter(k=>Math.abs(k.t-tc)>=1/60);else{o.kf.push({t:tc,...pickKF(tfAt(o,tc))});o.kf.sort((a,b)=>a.t-b.t)}re()};$('#kfC').onclick=()=>{o.tf={...o.tf,...pickKF(tfAt(o,itemTc(o)))};o.kf=[];re()}}},
+    slider('Scale',.1,3,.01,cur.s,v=>Math.round(v*100)+'%',v=>{setTf(o,'s',v);draw()}),
+    slider('Move X',-1,1,.01,cur.x,v=>String(Math.round(v*100)),v=>{setTf(o,'x',v);draw()}),
+    slider('Move Y',-1,1,.01,cur.y,v=>String(Math.round(v*100)),v=>{setTf(o,'y',v);draw()}),
+    slider('Rotate',-180,180,1,cur.r,v=>Math.round(v)+'°',v=>{setTf(o,'r',v);draw()}),
+    slider('Opacity',0,1,.01,cur.op,v=>Math.round(v*100)+'%',v=>{setTf(o,'op',v);draw()}),
+    {html:`<div class="acts"><button class="btn" id="t90">Rotate 90°</button><button class="btn" id="tMir">Mirror</button><button class="btn" id="tFlp">Flip</button><button class="btn" id="tRst">Reset</button></div><p class="note">Keyframes: add one, move the playhead, then change a slider. A new keyframe is made there and KlipLab animates between them. You can also drag ${o.ov?'the overlay':'text'} on the preview.</p>`,
+     bind:()=>{$('#t90').onclick=()=>{setTf(o,'r',((tfAt(o,itemTc(o)).r+270)%360)-180);re()};$('#tMir').onclick=()=>{o.tf.fh=!o.tf.fh;re()};$('#tFlp').onclick=()=>{o.tf.fv=!o.tf.fv;re()};
+       $('#tRst').onclick=()=>{o.tf={s:o.ov?.5:1,x:0,y:0,r:0,fh:false,fv:false,op:1};o.kf=[];re()}}}])}
 function bgSheet(){openSheet('Background',[
   chips('Fill empty space with',[['blur','Blur'],['black','Black'],['color','Colour']],S.bg.mode,v=>{S.bg.mode=v;cache.clear();draw()}),
   {html:`<div class="row full"><span>Colour</span><div class="chips" id="bgc">${['#000000','#ffffff','#2ee6c5','#ffd23f','#ff4f7b','#4f8dff','#9b5cff','#1d1d24'].map(c=>`<button class="sw${c===S.bg.color?' on':''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div></div>`,
@@ -619,11 +687,17 @@ $('#shDone').onclick=()=>{closeSheet();renderAll();draw()};
 let drag=null;
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*cv.width,py=(e.clientY-r.top)/r.height*cv.height;
-  const hit=[...S.texts].reverse().find(t=>t._bb&&px>=t._bb.x&&px<=t._bb.x+t._bb.w&&py>=t._bb.y&&py<=t._bb.y+t._bb.h);
+  if(pickFor){const o=pickFor;pickFor=null;const was=o.chroma.on;o.chroma.on=false;draw();const d=g.getImageData(Math.max(0,Math.min(cv.width-1,px|0)),Math.max(0,Math.min(cv.height-1,py|0)),1,1).data;o.chroma.color='#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('');o.chroma.on=true;draw();renderTL();chromaSheet(o);toast('Colour picked');drag=null;return}
+  const inB=b=>b&&px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h;
+  const hit=[...S.texts].reverse().find(t=>inB(t._bb));
+  const hov=!hit&&!S.playing?[...S.ovs].reverse().find(o=>inB(o._bb)):null;
+  if(hov){pushUndo();const T=tfAt(hov,itemTc(hov));drag={o:hov,sx:px,sy:py,ox:T.x,oy:T.y};cv.setPointerCapture(e.pointerId);if(!S.sel||S.sel.id!==hov.id){S.sel={k:'ov',id:hov.id};renderAll()}draw();return}
   if(hit&&!S.playing){pushUndo();drag={t:hit,dx:px-hit.x*cv.width,dy:py-hit.y*cv.height};cv.setPointerCapture(e.pointerId);if(!S.sel||S.sel.id!==hit.id){S.sel={k:'text',id:hit.id};renderAll()}draw()}
   else drag={tap:true};
 });
-cv.addEventListener('pointermove',e=>{if(!drag||!drag.t)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*cv.width,py=(e.clientY-r.top)/r.height*cv.height;drag.t.x=Math.max(.05,Math.min(.95,(px-drag.dx)/cv.width));drag.t.y=Math.max(.04,Math.min(.96,(py-drag.dy)/cv.height));draw()});
+cv.addEventListener('pointermove',e=>{if(!drag||(!drag.t&&!drag.o))return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*cv.width,py=(e.clientY-r.top)/r.height*cv.height;
+  if(drag.o){setTf(drag.o,'x',Math.max(-1,Math.min(1,drag.ox+(px-drag.sx)/cv.width)));setTf(drag.o,'y',Math.max(-1,Math.min(1,drag.oy+(py-drag.sy)/cv.height)));draw();return}
+  drag.t.x=Math.max(.05,Math.min(.95,(px-drag.dx)/cv.width));drag.t.y=Math.max(.04,Math.min(.96,(py-drag.dy)/cv.height));draw()});
 cv.addEventListener('pointerup',()=>{if(drag&&drag.tap){S.playing?pause():play()}drag=null});
 
 /* ---------- export ---------- */
@@ -668,6 +742,9 @@ function showResult(blob,type){
 $('#fileIn').onchange=e=>{const f=[...e.target.files];e.target.value='';addMedia(f)};
 const onAud=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ensureAudio();toast('Loading audio…');const src=await loadMedia(f,true);if(!src)return toast('Could not open that audio');wire(src);pushUndo();
   const T=total(),st=T>0&&S.time<T-.5?S.time:0;const a={id:uid++,src,start:st,inP:0,outP:src.dur,vol:.8,rate:1,fin:0,fout:0};S.auds.push(a);S.sel={k:'aud',id:a.id};renderAll();addWave(src)};
+$('#ovIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ensureAudio();toast('Loading overlay…');const src=await loadMedia(f);if(!src)return toast('Could not open '+f.name);wire(src);pushUndo();
+  const T=total(),o={...mkClip(src),ov:true,start:T>0&&S.time<T-.3?S.time:0,chroma:{on:false,color:'#00ff00',sim:35,smooth:15}};o.tf.s=.5;if(src.kind==='image')o.outP=Math.min(5,Math.max(1,T-o.start));
+  S.ovs.push(o);S.sel={k:'ov',id:o.id};renderAll();seek(o.start+.01);toast('Overlay added. Drag it on the preview')};
 $('#audIn').onchange=onAud;$('#audGal').onchange=onAud;
 $('#emptyAdd').onclick=()=>$('#fileIn').click();
 $('#play').onclick=()=>S.playing?pause():play();
